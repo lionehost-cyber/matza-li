@@ -28,7 +28,8 @@ function applyAssistantFlightLeg(countryField, airportField, country, airport, c
   if (!region) return false;
   const [regionCode, airfields] = region;
   const matchingCities = requestedCity ? airfields.filter(([,name]) => normalize(name) === requestedCity) : [];
-  const exact = airport || (matchingCities.length === 1 ? matchingCities[0][0] : "");
+  const previous = countryField.value === regionCode && !requestedCity ? airportField.value : "";
+  const exact = airport || (matchingCities.length === 1 ? matchingCities[0][0] : previous);
   countryField.value = regionCode;
   updateAirports(countryField,airportField,exact);
   return true;
@@ -40,10 +41,9 @@ async function applyAssistantFields(section, fields) {
     const exclude = fields.exclude || [];
     productSearchFilters = {query:fields.query,maxIls:fields.maxIls,exclude};
     return [
-      "מילאנו את שם המוצר.",
+      `מוצר: ${fields.query}.`,
       fields.maxIls && `תקציב מוצר עד ₪${fields.maxIls.toLocaleString("he-IL")}.`,
-      exclude.length && `ללא ${exclude.join(", ")}.`,
-      "בדקו את הפרטים ולחצו על חפשו מוצר."
+      exclude.length && `ללא ${exclude.join(", ")}.`
     ].filter(Boolean).join(" ");
   }
   if (section === "saved") {
@@ -62,7 +62,7 @@ async function applyAssistantFields(section, fields) {
       applyAssistantField("#guests",fields.adults),
       fields.cheapest && applyAssistantField("#hotelSort","price-low","change")
     ].some(Boolean);
-    return found ? "מילאנו את הפרטים שזוהו. בדקו את היעד, התאריכים והאורחים לפני החיפוש." : "";
+    return found ? "זיהינו את פרטי המלון או היעד." : "";
   }
   if (section === "flights") {
     await airportsReady;
@@ -76,14 +76,12 @@ async function applyAssistantFields(section, fields) {
       typeof fields.direct === "boolean"
     ].some(Boolean);
     if (typeof fields.direct === "boolean") $("#flightDirect").checked = fields.direct;
-    const hasAirports = route.from.value && route.to.value;
-    return found ? (hasAirports ? "מילאנו את פרטי הטיסה. בדקו את התאריכים והנוסעים לפני החיפוש."
-      : "מילאנו את הפרטים שזוהו. בחרו את שדות התעופה החסרים ובדקו את התאריכים.") : "";
+    return found ? "זיהינו את פרטי הטיסה." : "";
   }
   if (fields.barcode) {
     applyAssistantField("#kosherBarcode",fields.barcode);
     $("#jumpToBarcode").click();
-    return "מילאנו את הברקוד. לחצו על בדקו את המוצר כדי לבדוק במאגר.";
+    return "זיהינו את הברקוד.";
   }
   const found = [
     applyAssistantField("#kosherCountry",fields.country,"input"),
@@ -91,13 +89,21 @@ async function applyAssistantFields(section, fields) {
     applyAssistantField("#kosherType",fields.type,"change"),
     applyAssistantField("#kosherProduct",fields.product)
   ].some(Boolean);
-  return found ? "מילאנו את הפרטים. לחצו על חפשו אוכל כשר כדי לבדוק במקורות הזמינים." : "";
+  return found ? "זיהינו את פרטי החיפוש הכשר." : "";
 }
 
 const assistantInputSelectors = {search:"#query",hotels:"#destination",kosher:"#kosherProduct"};
 
+function benefitsFromSearchAssistant(query) {
+  if (query.length < 2 || query.length > 320 || /(?:https?:\/\/|^www\.)/i.test(query)) return false;
+  return query.split(/\s+/).length >= 5 ||
+    /(?:^|\s)(?:עד|בלי|ללא|תקציב|בתקציב|אורחים|לילות|under|without|budget)(?=\s|$)|\d{1,2}[./]\d{1,2}|₪/iu.test(query);
+}
+
 function mountSearchAssistant(toggle) {
   const section = toggle.dataset.assistant;
+  const normalForm = toggle.closest("form");
+  const view = toggle.closest("section");
   const target = toggle.closest(".search-row, .hotel-controls") || toggle.closest(".search-actions");
   const group = document.createElement("div");
   group.className = "search-assistant hidden";
@@ -116,7 +122,7 @@ function mountSearchAssistant(toggle) {
   input.placeholder = assistantExamples[section];
   const actions = addText(group,"div","");
   actions.className = "search-assistant-actions";
-  const submit = addText(actions,"button",section === "saved" ? "סננו שמורים" : "מלאו את החיפוש");
+  const submit = addText(actions,"button",section === "saved" ? "סננו שמורים" : "חפשו עם AI");
   submit.type = "button";
   submit.className = "primary";
   const status = addText(group,"p","");
@@ -135,14 +141,17 @@ function mountSearchAssistant(toggle) {
   const selector = assistantInputSelectors[section];
   const currentSearchText = () => selector ? $(selector).value.trim() : "";
   let lastSearchText;
-  function setOpen(open) {
+  let activeInterpretation;
+  let submittingPreparedSearch = false;
+
+  function setOpen(open, focus = true) {
     toggle.setAttribute("aria-expanded",String(open));
     group.classList.toggle("hidden",!open);
     if (!open) return;
     const current = currentSearchText();
     if (current && current !== lastSearchText) input.value = current.slice(0,input.maxLength);
     lastSearchText = current;
-    input.focus();
+    if (focus) input.focus();
   }
   toggle.addEventListener("click",() => setOpen(group.classList.contains("hidden")));
   group.addEventListener("keydown",event => {
@@ -152,32 +161,91 @@ function mountSearchAssistant(toggle) {
       toggle.focus();
     }
   });
-  submit.addEventListener("click",async () => {
-    const query = input.value.trim();
+  function submitPreparedSearch(form) {
+    if (!form.reportValidity()) return false;
+    submittingPreparedSearch = true;
+    try { form.requestSubmit(); }
+    finally { submittingPreparedSearch = false; }
+    return true;
+  }
+
+  function cancelInterpretation() {
+    if (!activeInterpretation) return;
+    activeInterpretation.abort();
+    activeInterpretation = undefined;
+    submit.disabled = false;
+    status.textContent = "";
+  }
+
+  async function searchWithAssistant(query, fromNormalSearch = false) {
     if (query.length < 2) {
       status.textContent = "כתבו מה תרצו לחפש.";
       input.focus();
       return;
     }
+    activeInterpretation?.abort();
+    const request = new AbortController();
+    activeInterpretation = request;
+    const timeout = setTimeout(() => request.abort(),15000);
+    const previousText = currentSearchText();
     submit.disabled = true;
     status.textContent = "מפרשים את הבקשה…";
     try {
       const response = await fetch("/api/interpret-search",{
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({section,query}), signal:AbortSignal.timeout(15000)
+        body:JSON.stringify({section,query}), signal:request.signal
       });
       if (!response.ok) throw new Error("Search assistant unavailable");
       const {source,fields} = await response.json();
+      if (activeInterpretation !== request || view.classList.contains("hidden") ||
+          currentSearchText() !== previousText) {
+        if (activeInterpretation === request) status.textContent = "";
+        return;
+      }
       const message = await applyAssistantFields(section,fields);
       lastSearchText = currentSearchText();
-      status.textContent = message ? (source === "basic" ? `זיהוי בסיסי. ${message}` : message)
-        : "לא הצלחנו לזהות מספיק פרטים. אפשר לנסח מחדש או למלא את השדות ידנית.";
+      if (!message) {
+        status.textContent = "לא הצלחנו לזהות מספיק פרטים. אפשר לנסח מחדש או למלא את השדות ידנית.";
+        if (fromNormalSearch) submitPreparedSearch(normalForm);
+        return;
+      }
+      const prefix = source === "basic" ? "זיהוי בסיסי. " : "";
+      if (!normalForm) {
+        status.textContent = prefix + message;
+        return;
+      }
+      const form = section === "kosher" && fields.barcode ? $("#kosherBarcodeForm") : normalForm;
+      status.textContent = `${prefix}${message} ${submitPreparedSearch(form)
+        ? "החיפוש הופעל לפי הפרטים האלה." : "השלימו את השדות המסומנים ולחצו על חיפוש."}`;
     } catch {
-      status.textContent = "העוזר לא זמין כרגע. אפשר להמשיך בחיפוש הרגיל.";
+      if (activeInterpretation !== request) return;
+      const resume = fromNormalSearch && currentSearchText() === previousText && !view.classList.contains("hidden");
+      status.textContent = resume ? "העוזר לא זמין כרגע. ממשיכים בחיפוש רגיל."
+        : "העוזר לא זמין כרגע. אפשר להמשיך בחיפוש הרגיל.";
+      if (resume) submitPreparedSearch(normalForm);
     } finally {
-      submit.disabled = false;
+      clearTimeout(timeout);
+      if (activeInterpretation === request) {
+        activeInterpretation = undefined;
+        submit.disabled = false;
+      }
     }
-  });
+  }
+
+  submit.addEventListener("click",() => searchWithAssistant(input.value.trim()));
+  if (normalForm) normalForm.addEventListener("submit",event => {
+    if (submittingPreparedSearch) return;
+    const searchText = currentSearchText();
+    if (!benefitsFromSearchAssistant(searchText)) {
+      cancelInterpretation();
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    setOpen(true,false);
+    input.value = searchText;
+    void searchWithAssistant(searchText,true);
+  },true);
 }
 
 for (const toggle of $$("[data-assistant]")) mountSearchAssistant(toggle);
