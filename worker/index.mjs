@@ -554,6 +554,20 @@ const sourcedKosherProducts = new Map([
     sourceURL:"https://www.webstaurantstore.com/documents/nutrition/oregon_fruit_in_hand_91306_tangerine_velvet_nutrition.pdf"}]
 ].map(([code,product]) => [code.padStart(14,"0"),product]));
 
+function listKosherProducts(request) {
+  if (request.method !== "GET") return json({error:"method"},405);
+  const query = new URL(request.url).searchParams.get("q")?.trim() || "";
+  if (query.length > 100) return json({error:"query"},400);
+  const normalize = value => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  const words = normalize(query).match(/[\p{L}\p{N}]+/gu) || [];
+  const products = [...sourcedKosherProducts.values()].filter(product => {
+    const brandAlias = product.brand === "Osem" ? "אסם אוסם bamba" : "";
+    const searchText = normalize(`${product.name} ${product.brand} ${brandAlias} ${product.symbol}`);
+    return !query || (words.length > 0 && words.every(word => searchText.includes(word)));
+  });
+  return json({products});
+}
+
 const kosherLabelSymbols = {
   "en:orthodox-union-kosher":"OU", "en:ou-kosher":"OU", "en:orthodox-union":"OU",
   "en:ou-d":"OU-D", "en:ou-de":"OU-DE", "en:ou-p":"OU-P", "en:ou-m":"OU-M", "en:ou-f":"OU-F",
@@ -608,6 +622,7 @@ export default {
     if (path === "/api/flights") return flights(request, env);
     if (path === "/api/hotels") return hotels(request, env);
     if (path === "/api/hotel-offers") return hotels(request, env, true);
+    if (path === "/api/kosher-products") return listKosherProducts(request);
     if (path === "/api/kosher-barcode") return lookupKosherBarcode(request);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, {status: 405});
     const asset = assets[path === "/" ? "/index.html" : path];
