@@ -1,0 +1,15 @@
+[Unit]
+Description=Matza Li website
+After=network.target
+
+[Service]
+Type=simple
+User=matza
+WorkingDirectory=/srv/matza-li
+ExecStart=/usr/bin/node --env-file-if-exists=.env server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

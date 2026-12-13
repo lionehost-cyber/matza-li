@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f8f6ff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="מצא לי">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <meta name="description" content="מצא לי — משווים מוצרים, מלונות וטיסות ומוצאים אוכל כשר לפי יעד.">
+  <title>מצא לי</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="hotels.css">
+  <link rel="stylesheet" href="refresh.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="מצא לי — דף הבית">
+      <img class="brand-mark" src="icon-192.png" alt="">
+      <strong>מצא לי</strong>
+    </a>
+    <nav aria-label="ניווט ראשי">
+      <button class="nav-link active" data-view="search" aria-current="page"><span aria-hidden="true">🛍</span> מוצרים</button>
+      <button class="nav-link" data-view="hotels"><span aria-hidden="true">🛏</span> מלונות</button>
+      <button class="nav-link" data-view="flights"><span aria-hidden="true">✈</span> טיסות</button>
+      <button class="nav-link" data-view="kosher"><span aria-hidden="true">🍴</span> אוכל כשר</button>
+      <button class="nav-link" data-view="saved"><span aria-hidden="true">♡</span> שמורים <span id="savedCount" class="count">0</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="searchView">
+      <div class="hero">
+        <div class="hero-copy">
+          <h1>מצאתם מוצר?<br><span>השוו מחירים.</span></h1>
+          <p>הקלידו שם, הדביקו קישור או צלמו מוצר כדי להשוות הצעות מחנויות שונות.</p>
+        </div>
+
+        <form id="searchForm" class="search-card">
+          <label for="query">מה תרצו למצוא?</label>
+          <div class="search-row">
+            <input id="query" name="query" placeholder="למשל סטרימר 4K" dir="auto" maxlength="2000" required autocomplete="off">
+            <button class="primary" type="submit">חפשו מוצר</button>
+          </div>
+          <div class="photo-actions">
+            <button type="button" class="offer-action" id="takePhoto">צלמו וחפשו</button>
+            <button type="button" class="offer-action" id="choosePhoto">בחרו תמונה לחיפוש</button>
+            <input id="cameraInput" hidden type="file" accept="image/*" capture="environment">
+            <input id="photoInput" hidden type="file" accept="image/*">
+          </div>
+          <div class="quick-searches" aria-label="חיפושים לדוגמה">
+            <span>נסו לחפש</span>
+            <button type="button" data-query="סטרימר">סטרימר</button>
+            <button type="button" data-query="אוזניות אלחוטיות">אוזניות אלחוטיות</button>
+          </div>
+          <img id="photoPreview" class="photo-preview hidden" alt="התמונה שנבחרה">
+          <p id="photoStatus" class="demo-note" role="status">החיפוש מתחיל אוטומטית אחרי הצילום או בחירת התמונה, גם כשהשדה ריק.</p>
+        </form>
+      </div>
+
+      <section id="results" class="results hidden" aria-live="polite"></section>
+    </section>
+
+    <section id="hotelsView" class="hotel-view hidden" aria-labelledby="hotelTitle">
+      <div class="hotel-intro">
+        <span class="eyebrow">לינה בארץ ובעולם</span>
+        <h1 id="hotelTitle">השוואת מחירי מלונות</h1>
+        <p>חפשו מלון מסוים או יעד, והשוו הצעות מכמה אתרי הזמנות בכרטיס של אותו מלון.</p>
+      </div>
+      <form id="hotelForm" class="search-card">
+        <div class="hotel-fields">
+          <label>סוג חיפוש<select id="hotelMode"><option value="name">שם מלון</option><option value="area">עיר או אזור</option></select></label>
+          <label><span id="hotelQueryLabel">שם המלון</span><input required id="destination" maxlength="100" placeholder="למשל דן אילת"></label>
+          <label id="hotelCityLabel">עיר או מדינה (רשות)<input id="hotelCity" maxlength="80" placeholder="למשל אילת"></label>
+          <label>כניסה<input required type="date" id="checkin"></label>
+          <label>יציאה<input required type="date" id="checkout"></label>
+          <label>אורחים בחדר<select id="guests"><option value="1">אורח אחד</option><option value="2" selected>2 אורחים</option><option value="3">3 אורחים</option><option value="4">4 אורחים</option></select></label>
+        </div>
+        <div class="hotel-controls">
+          <label class="select-wrap">מיון <select id="hotelSort"><option value="relevance">לפי התאמה</option><option value="price-low">מהזול ליקר</option><option value="price-high">מהיקר לזול</option><option value="rating">לפי דירוג</option></select></label>
+          <button class="primary" type="submit">חפשו מלונות</button>
+        </div>
+      </form>
+      <div id="hotelResults" class="hotel-results hidden" aria-live="polite"></div>
+    </section>
+
+    <section id="flightsView" class="hotel-view hidden" aria-labelledby="flightTitle">
+      <div class="hotel-intro">
+        <span class="eyebrow">טיסות בארץ ובעולם</span>
+        <h1 id="flightTitle">חיפוש טיסות זולות</h1>
+        <p>בחרו מדינות, שדות תעופה ותאריכים. השוו הצעות מחברות תעופה ומספקי הזמנה נבחרים.</p>
+      </div>
+      <form id="flightForm" class="search-card">
+        <div class="flight-fields">
+          <label>מדינת מוצא<select id="flightFromCountry" required><option value="">בחרו מדינה</option></select></label>
+          <label>מדינת יעד<select id="flightToCountry" required><option value="">בחרו מדינה</option></select></label>
+          <label>סוג טיסה<select id="flightType"><option value="round">הלוך־חזור</option><option value="one">כיוון אחד</option></select></label>
+          <label>שדה תעופה ליציאה<select id="flightFrom" required disabled><option value="">בחרו שדה תעופה</option></select></label>
+          <label>שדה תעופה לנחיתה<select id="flightTo" required disabled><option value="">בחרו שדה תעופה</option></select></label>
+          <label>נוסעים<select id="flightAdults"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+          <label>תאריך יציאה<input id="flightDepart" required type="date"></label>
+          <label id="flightReturnLabel">תאריך חזרה<input id="flightReturn" required type="date"></label>
+          <label class="direct-label"><input id="flightDirect" type="checkbox"> ישירות בלבד</label>
+        </div>
+        <div class="hotel-controls">
+          <button class="primary" id="findFlights" type="submit" disabled>חפשו טיסות</button>
+          <button class="offer-action" id="flightToIsrael" type="button" disabled>חיפוש טיסה לישראל</button>
+        </div>
+        <p id="airportStatus" class="demo-note" role="status">טוענים רשימת שדות תעופה…</p>
+      </form>
+      <div id="flightResults" class="hotel-results hidden" aria-live="polite"></div>
+    </section>
+
+    <section id="kosherView" class="hotel-view hidden" aria-labelledby="kosherTitle">
+      <div class="hotel-intro">
+        <h1 id="kosherTitle">אוכל כשר בעולם</h1>
+        <p>מצאו מסעדות, חנויות ומוצרי מזון כשרים לפי היעד שלכם.</p>
+        <button type="button" class="primary barcode-jump" id="jumpToBarcode">סריקת ברקוד</button>
+      </div>
+      <form id="kosherForm" class="search-card hotel-form">
+        <div class="kosher-fields">
+          <label>מדינה
+            <input id="kosherCountry" list="kosherCountries" placeholder="למשל תאילנד" required maxlength="80" dir="auto">
+          </label>
+          <label>עיר או אזור
+            <input id="kosherCity" list="kosherCities" placeholder="למשל פוקט" maxlength="100" dir="auto">
+          </label>
+          <label>מה לחפש?
+            <select id="kosherType">
+              <option value="all">הכול</option>
+              <option value="food">מסעדות ואוכל מוכן</option>
+              <option value="shop">חנויות ומכולות</option>
+              <option value="products">מוצרי מזון ובדיקת הכשר</option>
+            </select>
+          </label>
+          <label id="kosherProductLabel" class="hidden">שם המוצר או המותג
+            <input id="kosherProduct" placeholder="למשל שוקולד או שם המותג" maxlength="100" dir="auto">
+          </label>
+        </div>
+        <datalist id="kosherCountries"></datalist>
+        <datalist id="kosherCities"></datalist>
+        <button class="primary" type="submit">חפשו אוכל כשר</button>
+        <div class="quick-searches" aria-label="יעדים לדוגמה">
+          <button type="button" data-place="TH|Phuket">פוקט</button>
+          <button type="button" data-place="TH|Koh Samui">קו סמוי</button>
+          <button type="button" data-place="GB|London">לונדון</button>
+          <button type="button" data-place="IT|Rome">רומא</button>
+          <button type="button" data-place="FR|Paris">פריז</button>
+          <button type="button" data-place="US|New York">ניו יורק</button>
+        </div>
+      </form>
+      <div id="kosherResults" class="hotel-results hidden" aria-live="polite"></div>
+      <section class="search-card barcode-panel" aria-labelledby="barcodeTitle">
+        <h2 id="barcodeTitle">בדיקת מוצר לפי ברקוד</h2>
+        <form id="kosherBarcodeForm">
+          <label for="kosherBarcode">מספר הברקוד שעל האריזה</label>
+          <div class="search-row">
+            <input id="kosherBarcode" inputmode="numeric" maxlength="24" dir="ltr" required autocomplete="off">
+            <button class="primary" type="submit">בדקו את המוצר</button>
+          </div>
+          <div class="photo-actions">
+            <button id="startBarcodeCamera" class="offer-action" type="button">סרקו במצלמה</button>
+            <button id="pickBarcodeImage" class="offer-action" type="button">סרקו מתמונה</button>
+            <input id="barcodeImage" type="file" accept="image/*" hidden>
+            <button id="stopBarcodeCamera" class="offer-action hidden" type="button">סגרו מצלמה</button>
+          </div>
+        </form>
+        <video id="barcodePreview" class="hidden" playsinline muted aria-label="תצוגה מקדימה של הברקוד"></video>
+        <p id="barcodeStatus" role="status"></p>
+        <div id="barcodeResult" aria-live="polite"></div>
+      </section>
+    </section>
+
+    <section id="savedView" class="saved-view hidden">
+      <span class="eyebrow">הרשימה שלי</span>
+      <h1>מוצרים שמורים</h1>
+      <p>פתחו שוב חיפושים ששמרתם במכשיר הזה.</p>
+      <div id="savedGrid" class="saved-grid"></div>
+    </section>
+  </main>
+
+  <footer><span class="brand small"><img class="brand-mark" src="icon-192.png" alt=""> מצא לי</span><span>מחיר וזמינות נבדקים באתרים המקושרים.</span></footer>
+  <script src="app.js"></script>
+  <script src="hotels.js"></script>
+  <script src="flights.js"></script>
+  <script src="kosher.js"></script>
+  <script src="barcode-format.js"></script>
+  <script src="kosher-barcode.js"></script>
+  <script src="visual-categories.js"></script>
+  <script src="visual-products.js"></script>
+  <script src="photo.js"></script>
+</body>
+</html>

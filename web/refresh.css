@@ -1,0 +1,249 @@
+:root {
+  --ink:#19143a;
+  --muted:#554d69;
+  --line:#e3dcef;
+  --bg:#f8f6ff;
+  --blue:#5126bf;
+  --mint:#cbff57;
+  --mint-dark:#176553;
+  --shadow:0 18px 42px #28175517;
+  --purple-soft:#eee6ff;
+  --peach:#ffe5d8;
+}
+
+body {
+  font-family:"Segoe UI",Arial,sans-serif;
+  background:radial-gradient(ellipse at 9% 0%,#dcd2ff 0%,transparent 35rem),var(--bg);
+}
+.topbar {
+  height:auto;
+  min-height:73px;
+  gap:.7rem;
+  background:#fffffffa;
+  backdrop-filter:blur(12px);
+}
+.brand strong { color:#5935c9; }
+.brand-mark {
+  display:block;
+  object-fit:cover;
+  box-shadow:0 3px 0 #c4afea;
+}
+.topbar nav {
+  height:auto;
+  gap:.32rem;
+  padding:.25rem;
+  border-radius:1.15rem;
+  background:#f5f1ff;
+}
+.nav-link {
+  --tab-bg:#e9dfff;
+  --tab-ink:#432187;
+  min-height:46px;
+  padding:.55rem .85rem;
+  border:0;
+  border-radius:.88rem;
+  white-space:nowrap;
+  background:var(--tab-bg);
+  color:var(--tab-ink);
+  font-weight:750;
+}
+.nav-link[data-view="hotels"] { --tab-bg:#c8f7df; --tab-ink:#145139; }
+.nav-link[data-view="flights"] { --tab-bg:#d8eaff; --tab-ink:#173f79; }
+.nav-link[data-view="kosher"] { --tab-bg:#ffdfba; --tab-ink:#783713; }
+.nav-link[data-view="saved"] { --tab-bg:#ffdce9; --tab-ink:#76274c; }
+.nav-link.active, .nav-link.active:hover { background:#291753; color:#fff; box-shadow:0 3px 0 #a88af0; }
+.nav-link:hover { background:var(--tab-bg); box-shadow:inset 0 0 0 2px currentColor; }
+.nav-link > span[aria-hidden] { font-size:1.1rem; line-height:1; }
+.count { background:#fff; color:#5840a8; }
+.hero {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  width:min(100% - 2rem,1200px);
+  min-height:0;
+  margin:clamp(1rem,3vw,2rem) auto;
+  padding:clamp(1.35rem,5vw,4rem);
+  gap:clamp(1.5rem,4vw,3.5rem);
+  border-radius:clamp(1.4rem,4vw,2.75rem);
+  background:radial-gradient(ellipse at 0% 8%,#7046ef 0%,transparent 47%),linear-gradient(130deg,#26134f 8%,#48299c 72%,#5b34ce);
+  color:#fff;
+}
+.hero::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:21rem;
+  height:21rem;
+  inset-inline-start:-8rem;
+  bottom:-13rem;
+  border:1.8rem solid #d2ff7954;
+  border-radius:50%;
+  box-shadow:0 0 0 2rem #ffffff12;
+}
+.hero-copy h1 { font-size:clamp(2.45rem,6.2vw,5.1rem); line-height:1.02; font-weight:900; margin-top:0; }
+.hero-copy h1 span { color:#cbff57; }
+.hero-copy p { color:#f0e9ff; font-size:1.08rem; }
+.eyebrow {
+  display:inline-block;
+  padding:.35rem .78rem;
+  border-radius:999px;
+  background:#eadfff;
+  color:#4d2b9b;
+  font-size:.86rem;
+  letter-spacing:0;
+}
+.search-card {
+  color:var(--ink);
+  background:#fff;
+  border-radius:1.55rem;
+  box-shadow:var(--shadow);
+}
+.search-row input, .hotel-fields input, .hotel-fields select, .flight-fields input, .flight-fields select {
+  border-color:#dcd1f0;
+  background:#fcfaff;
+}
+select { color:var(--ink); }
+button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible {
+  outline:3px solid #8459ea;
+  outline-offset:3px;
+}
+.primary {
+  --action:#5428cc;
+  --action-hover:#4521aa;
+  --action-shadow:#331878;
+  min-height:49px;
+  background:var(--action);
+  box-shadow:0 4px 0 var(--action-shadow);
+  border-radius:.85rem;
+  font-weight:800;
+}
+.primary:hover { background:var(--action-hover); }
+.primary:active { transform:translateY(2px); box-shadow:0 2px 0 var(--action-shadow); }
+.hero .primary { --action:#cbff57; --action-hover:#b9ef44; --action-shadow:#8eb718; color:#201536; }
+.offer-action { min-height:44px; background:#ede3ff; color:#3d1a88; }
+.offer-action:hover { background:#dfccff; }
+.photo-actions > button { flex:1 1 8rem; font-weight:800; }
+#takePhoto, #startBarcodeCamera { background:#dfccff; color:#361575; }
+#choosePhoto, #pickBarcodeImage { background:#d2f9eb; color:#154d3f; }
+.demo-note { color:#5e5872 !important; }
+.quick-searches { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; margin-top:.9rem; }
+.quick-searches span { color:var(--muted); font-size:.875rem; }
+.quick-searches button {
+  border:1px solid #e5daf7;
+  border-radius:999px;
+  background:white;
+  color:#4c2a96;
+  padding:.33rem .65rem;
+  font-size:.875rem;
+  font-weight:600;
+}
+.quick-searches button:hover { background:#f2eaff; }
+.hotel-intro {
+  padding:clamp(1.25rem,4vw,3rem);
+  border-radius:1.7rem;
+  background:linear-gradient(135deg,#c4f7dc,#e7fbc8);
+  border:1px solid #b7e8cf;
+}
+.hotel-intro h1 { font-size:clamp(2.05rem,5.2vw,3.5rem); }
+.hotel-intro p { margin-bottom:0; }
+.hotel-intro .eyebrow { color:#30571c; background:#d6f4b1; }
+#flightsView .hotel-intro { background:linear-gradient(130deg,#cbe6ff,#ebe2ff); border-color:#c7d8ff; }
+#flightsView .hotel-intro .eyebrow { background:#d9e7ff; color:#20458d; }
+.product-offer-list li {
+  background:white;
+  box-shadow:0 5px 16px #3b226b0a;
+  align-items:start;
+}
+.product-offer-list li:hover { border-color:#cbb5f2; }
+.hotel-price-details summary { padding:.32rem 0; }
+.hotel-page-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; margin-top:1.15rem; }
+.hotel-page-actions p { margin:0; color:var(--muted); }
+.hotel-sort-note { color:var(--muted); font-size:.875rem; }
+.agoda-direct {
+  display:inline-flex;
+  min-height:44px;
+  align-items:center;
+  border-radius:.7rem;
+  padding:.45rem .85rem;
+  background:#eee6ff;
+  color:#40258e;
+  font-weight:700;
+}
+.hotel-rate-note { color:var(--muted); font-size:.875rem; }
+#kosherView .hotel-intro { background:linear-gradient(135deg,#ffdbab,#ffe0e8); border-color:#f2c8b5; }
+#kosherView .barcode-jump { margin-top:1rem; --action:#25154a; --action-hover:#46257d; --action-shadow:#8b50b1; }
+#barcodeTitle { scroll-margin-top:125px; }
+.kosher-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 12rem),1fr)); gap:.75rem; }
+.kosher-fields label { display:grid; gap:.35rem; font-weight:700; }
+.kosher-fields input, .kosher-fields select {
+  border:1px solid var(--line);
+  border-radius:.7rem;
+  min-width:0;
+  min-height:44px;
+  padding:.55rem;
+  background:white;
+  color:var(--ink);
+}
+#kosherForm .primary { margin-top:.9rem; }
+#kosherResults { scroll-margin-top:110px; }
+.kosher-links { margin-top:.45rem; }
+.kosher-links a { min-height:44px; display:inline-flex; align-items:center; }
+.kosher-restaurant-list {
+  list-style:none;
+  padding:0;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));
+  gap:.85rem;
+}
+.kosher-restaurant-list .hotel-card { margin:0; }
+.kosher-restaurant-list h4 { margin:0 0 .45rem; font-size:1.15rem; }
+.kosher-restaurant-list .kosher-links { padding:0; margin-bottom:0; border:0; background:none; }
+.barcode-panel { margin-top:1.5rem; }
+.barcode-panel h2 { margin-top:0; }
+.barcode-panel label { display:block; margin-bottom:.5rem; font-weight:700; }
+.barcode-panel video { display:block; width:min(100%,420px); max-height:280px; margin-top:1rem; border-radius:.75rem; background:#211b41; }
+.barcode-panel #barcodeStatus:empty, .barcode-panel #barcodeResult:empty { display:none; }
+.barcode-kosher-symbols { display:flex; flex-wrap:wrap; gap:.5rem; padding:0; list-style:none; }
+.barcode-kosher-symbols li { padding:.35rem .75rem; border-radius:.65rem; background:#d2f9eb; color:#154d3f; font-weight:800; }
+#hotelResults { scroll-margin-top:90px; }
+footer { background:#2b2049; margin-top:2rem; }
+
+@media (max-width:850px) {
+  .hero-copy { text-align:right; }
+  .hero-copy p { margin-inline:0; }
+}
+@media (max-width:580px) {
+  .topbar {
+    flex-direction:column;
+    align-items:stretch;
+    gap:.35rem;
+    padding:.55rem max(.65rem, env(safe-area-inset-right)) .4rem max(.65rem, env(safe-area-inset-left));
+  }
+  .topbar nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.22rem; padding:.2rem; }
+  .nav-link { min-height:54px; padding:.28rem .06rem; font-size:.81rem; line-height:1.25; }
+  .nav-link > span[aria-hidden] { display:block; margin-bottom:.22rem; }
+  .brand { font-size:.95rem; }
+  .brand-mark { width:27px; height:27px; }
+  .hero { width:calc(100% - 1.1rem); padding:1.3rem; }
+  .hero-copy h1 { margin-bottom:.6rem; }
+  .hero-copy p { margin-bottom:0; }
+  .hotel-fields, .flight-fields { gap:.65rem; }
+  .hotel-fields input, .hotel-fields select, .flight-fields input, .flight-fields select {
+    max-inline-size:100%;
+    min-block-size:44px;
+    font-size:16px;
+  }
+  .hotel-fields input[type="date"], .flight-fields input[type="date"] { padding-inline:.4rem; }
+  .hotel-price-details .hotel-offer { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .hotel-offer > *, .hotel-price-details summary, .product-offer-list a { overflow-wrap:anywhere; }
+  .hotel-price-details summary { min-height:44px; align-content:center; }
+  .hotel-price-details .agoda-direct { display:flex; justify-content:center; }
+  #hotelResults, #results { scroll-margin-top:110px; }
+}
+@media (max-width:350px) {
+  .topbar .nav-link { font-size:.78rem; }
+}
+@media (max-width:390px) {
+  .product-offer-list .with-image { grid-template-columns:52px minmax(0,1fr); }
+  .product-offer-list .with-image > :nth-child(3) { grid-column:2; }
+}

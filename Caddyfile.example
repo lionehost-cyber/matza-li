@@ -1,0 +1,6 @@
+find.example.com {
+    basic_auth {
+        matza REPLACE_WITH_CADDY_PASSWORD_HASH
+    }
+    reverse_proxy 127.0.0.1:3000
+}
