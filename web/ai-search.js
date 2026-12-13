@@ -94,28 +94,33 @@ async function applyAssistantFields(section, fields) {
   return found ? "מילאנו את הפרטים. לחצו על חפשו אוכל כשר כדי לבדוק במקורות הזמינים." : "";
 }
 
-function mountSearchAssistant(section, anchor) {
-  const group = addText(anchor,"details","");
-  group.className = "search-assistant";
-  addText(group,"summary","חיפוש בעזרת AI");
-  const form = addText(group,"form","");
+const assistantInputSelectors = {search:"#query",hotels:"#destination",kosher:"#kosherProduct"};
+
+function mountSearchAssistant(toggle) {
+  const section = toggle.dataset.assistant;
+  const target = toggle.closest(".search-row, .hotel-controls") || toggle.closest(".search-actions");
+  const group = document.createElement("div");
+  group.className = "search-assistant hidden";
   const id = `assistant-${section}`;
-  const label = addText(form,"label","מה תרצו למצוא?");
+  group.id = `${id}-panel`;
+  toggle.setAttribute("aria-controls",group.id);
+  toggle.setAttribute("aria-expanded","false");
+  target.after(group);
+  const label = addText(group,"label","מה תרצו למצוא בעזרת AI?");
   label.htmlFor = id;
-  const input = addText(form,"textarea","");
+  const input = addText(group,"textarea","");
   input.id = id;
   input.dir = "auto";
   input.rows = 2;
   input.maxLength = 320;
-  input.minLength = 2;
-  input.required = true;
   input.placeholder = assistantExamples[section];
-  const help = addText(form,"p","נפרש את הבקשה ונמלא שדות לחיפוש.");
-  help.id = `${id}-help`;
-  input.setAttribute("aria-describedby",help.id);
-  const actions = addText(form,"div","");
+  const actions = addText(group,"div","");
+  actions.className = "search-assistant-actions";
   const submit = addText(actions,"button",section === "saved" ? "סננו שמורים" : "מלאו את החיפוש");
+  submit.type = "button";
   submit.className = "primary";
+  const status = addText(group,"p","");
+  status.setAttribute("role","status");
   if (section === "saved") {
     const reset = addText(actions,"button","הציגו הכול");
     reset.type = "button";
@@ -127,12 +132,33 @@ function mountSearchAssistant(section, anchor) {
       status.textContent = "";
     });
   }
-  const status = addText(form,"p","");
-  status.setAttribute("role","status");
-  form.addEventListener("submit",async event => {
-    event.preventDefault();
+  const selector = assistantInputSelectors[section];
+  const currentSearchText = () => selector ? $(selector).value.trim() : "";
+  let lastSearchText;
+  function setOpen(open) {
+    toggle.setAttribute("aria-expanded",String(open));
+    group.classList.toggle("hidden",!open);
+    if (!open) return;
+    const current = currentSearchText();
+    if (current && current !== lastSearchText) input.value = current.slice(0,input.maxLength);
+    lastSearchText = current;
+    input.focus();
+  }
+  toggle.addEventListener("click",() => setOpen(group.classList.contains("hidden")));
+  group.addEventListener("keydown",event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+  submit.addEventListener("click",async () => {
     const query = input.value.trim();
-    if (query.length < 2) return;
+    if (query.length < 2) {
+      status.textContent = "כתבו מה תרצו לחפש.";
+      input.focus();
+      return;
+    }
     submit.disabled = true;
     status.textContent = "מפרשים את הבקשה…";
     try {
@@ -143,6 +169,7 @@ function mountSearchAssistant(section, anchor) {
       if (!response.ok) throw new Error("Search assistant unavailable");
       const {source,fields} = await response.json();
       const message = await applyAssistantFields(section,fields);
+      lastSearchText = currentSearchText();
       status.textContent = message ? (source === "basic" ? `זיהוי בסיסי. ${message}` : message)
         : "לא הצלחנו לזהות מספיק פרטים. אפשר לנסח מחדש או למלא את השדות ידנית.";
     } catch {
@@ -153,9 +180,4 @@ function mountSearchAssistant(section, anchor) {
   });
 }
 
-mountSearchAssistant("search",$("#searchView .hero-copy"));
-for (const section of ["hotels","flights","kosher"]) {
-  mountSearchAssistant(section,$(`#${section}View .hotel-intro`));
-}
-mountSearchAssistant("saved",$("#savedView"));
-$("#savedView").insertBefore($("#savedView .search-assistant"),$("#savedGrid"));
+for (const toggle of $$("[data-assistant]")) mountSearchAssistant(toggle);
