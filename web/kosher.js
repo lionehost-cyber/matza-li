@@ -138,6 +138,30 @@ function kosherCard(parent, title, detail, url, source) {
   kosherLink(actions,source,url);
 }
 
+async function showKosherProducts(parent, query) {
+  const matches = addText(parent,"div","");
+  addText(matches,"p","מחפשים במאגר המוצרים…");
+  try {
+    const params = new URLSearchParams({q:query});
+    const response = await fetch(`/api/kosher-products?${params}`);
+    if (!response.ok) throw new Error("Kosher catalog unavailable");
+    const {products} = await response.json();
+    matches.replaceChildren();
+    if (!products.length) {
+      addText(matches,"p","לא נמצאו התאמות במאגר המוצרים שלנו. אפשר לבדוק ברקוד או לחפש במאגר הכשרות של OU.");
+      return;
+    }
+    addText(matches,"p","התאמות מהמאגר. בדקו את סימון הכשרות על האריזה. הזמינות ביעד לא נבדקה.");
+    for (const product of products) {
+      kosherCard(matches,product.name,`${product.brand} · סימון במקור: ${product.symbol}`,
+        product.sourceURL,product.source);
+    }
+  } catch {
+    matches.replaceChildren();
+    addText(matches,"p","לא הצלחנו לטעון את מאגר המוצרים. אפשר לנסות שוב או לבדוק ברקוד.");
+  }
+}
+
 function showNamedRestaurants(parent, guides, cities, country) {
   for (const [city,[label]] of cities) {
     const guide = guides?.[city];
@@ -186,6 +210,7 @@ function showKosherResults() {
       }
     }
     if (type === "products") {
+      if (kosherType.value === "products") void showKosherProducts(kosherResults,product);
       if (kosherProductGuides[code]) kosherCard(kosherResults,...kosherProductGuides[code]);
       kosherCard(kosherResults,"מאגר המוצרים של OU","חיפוש לפי שם מוצר, מותג וסוג הכשר.","https://oukosher.org/product-search/","OU Kosher");
     }

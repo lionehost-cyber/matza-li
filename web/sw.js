@@ -1,4 +1,4 @@
-const cacheName = "metza-li-bezol-v23";
+const cacheName = "metza-li-bezol-v24";
 const assets = ["./", "./index.html", "./app.js", "./hotels.js", "./flights.js", "./kosher.js", "./barcode-format.js", "./kosher-barcode.js", "./airports.json", "./photo.js", "./visual-products.js", "./visual-categories.js", "./styles.css", "./hotels.css", "./refresh.css", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)).then(() => self.skipWaiting()));
