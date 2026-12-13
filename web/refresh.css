@@ -285,6 +285,37 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .saved-grid .hotel-card { margin: 0; }
 .saved-grid .photo-actions { justify-content: flex-start; }
 
+.search-assistant {
+  max-width: 34rem;
+  margin-top: .9rem;
+  border: 1px solid #cdd3e1;
+  border-radius: .65rem;
+  background: #fff;
+  color: var(--ink);
+}
+.search-assistant summary {
+  min-height: 44px;
+  align-content: center;
+  padding: .4rem .75rem;
+  color: var(--blue);
+  cursor: pointer;
+  font-weight: 700;
+}
+.search-assistant form { display: grid; gap: .55rem; padding: .15rem .75rem .75rem; }
+.search-assistant label { font-weight: 650; }
+.search-assistant textarea {
+  width: 100%;
+  resize: vertical;
+  padding: .55rem .65rem;
+  border: 1px solid #cdd3e1;
+  border-radius: .45rem;
+  font: inherit;
+}
+.search-assistant textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.search-assistant form > div { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.search-assistant form p { margin: 0; color: var(--muted); font-size: .88rem; }
+.search-assistant form p:empty { display: none; }
+
 footer {
   background: var(--surface);
   color: var(--muted);

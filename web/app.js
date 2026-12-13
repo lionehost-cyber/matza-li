@@ -1,6 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const $$ = selector => document.querySelectorAll(selector);
 const localAndroid = location.hostname === "appassets.androidplatform.net";
+let productSearchFilters = null;
 
 function setView(view) {
   if (view !== "kosher" && typeof barcodeCamera !== "undefined" && barcodeCamera) {
@@ -89,15 +90,22 @@ function orderProductOffers(sources, rates) {
   })).sort((a,b) => (a.comparablePrice ?? Infinity) - (b.comparablePrice ?? Infinity));
 }
 
-function renderProductOffers(container, sources, rates = {}) {
+function renderProductOffers(container, sources, rates = {}, filters) {
   container.replaceChildren();
-  const offers = orderProductOffers(sources, rates);
+  const offers = orderProductOffers(sources, rates).filter(offer => {
+    if (!filters) return true;
+    const title = offer.title.toLowerCase().split(/\bwith\b|[\s,](?:כולל|כוללת)\s/u,1)[0];
+    return (!filters.maxIls || offer.comparablePrice !== null && offer.comparablePrice <= filters.maxIls) &&
+      !filters.exclude?.some(word => title.includes(word.toLowerCase()));
+  });
   const unavailable = sources.filter(source => source.status === "unavailable");
   if (unavailable.length) {
     addText(container, "p", `לא התקבלו נתונים מ־${unavailable.map(source => source.name).join(", ")}.`);
   }
   if (!offers.length) {
-    addText(container, "p", "לא נמצאו הצעות מתאימות עם מחיר. אפשר לנסות תמונה ברורה יותר או לציין שם ודגם.");
+    addText(container, "p", filters?.maxIls || filters?.exclude?.length
+      ? "לא נמצאו הצעות שמתאימות לתקציב ולסינון שביקשתם."
+      : "לא נמצאו הצעות מתאימות עם מחיר. אפשר לנסות תמונה ברורה יותר או לציין שם ודגם.");
     return;
   }
   addText(container, "h3", "מוצרים מהזול ליקר");
@@ -138,6 +146,7 @@ async function loadProductOffers(container, query, signal, visualMatch) {
     link.href = "https://metza-li-bezol-demo.lionehost.chatgpt.site/";
     return;
   }
+  const filters = !visualMatch && productSearchFilters?.query === query ? productSearchFilters : null;
   try {
     const response = await fetch("/api/products", {
       method: "POST", headers: {"Content-Type": "application/json"},
@@ -154,9 +163,9 @@ async function loadProductOffers(container, query, signal, visualMatch) {
       if (visualMatch?.features) {
         container.textContent = "משווים את תמונות המוצרים…";
         const ranked = await rankPhotoOffers(data.sources, visualMatch.features, signal).catch(() => data.sources);
-        if (!signal.aborted) renderProductOffers(container, ranked, data.rates);
+        if (!signal.aborted) renderProductOffers(container, ranked, data.rates, filters);
       } else {
-        renderProductOffers(container, data.sources, data.rates);
+        renderProductOffers(container, data.sources, data.rates, filters);
         if (data.normalizedQuery) {
           const normalized = document.createElement("p");
           normalized.textContent = `חיפשנו גם לפי המונח ${data.normalizedQuery}`;
@@ -211,6 +220,7 @@ function readSaved() {
 }
 
 let savedQueries = readSaved();
+let savedFilter = "";
 
 function storeSaved() {
   try { localStorage.setItem("metza-saved-queries", JSON.stringify(savedQueries)); } catch {}
@@ -221,8 +231,11 @@ function renderSaved() {
   $("#savedCount").textContent = savedQueries.length;
   const grid = $("#savedGrid");
   grid.replaceChildren();
+  const words = savedFilter.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const shown = savedQueries.filter(query => words.every(word => query.toLowerCase().includes(word)));
   if (!savedQueries.length) addText(grid, "p", "אין עדיין חיפושים שמורים.");
-  for (const query of savedQueries) {
+  else if (!shown.length) addText(grid, "p", "לא נמצאו חיפושים שמורים שמתאימים לבקשה.");
+  for (const query of shown) {
     const card = addText(grid, "article", "");
     card.className = "hotel-card";
     addText(card, "h2", query).dir = "auto";
@@ -246,6 +259,7 @@ function renderSaved() {
   }
 }
 
+$("#query").addEventListener("input", () => { productSearchFilters = null; });
 $("#searchForm").addEventListener("submit", event => {
   event.preventDefault();
   searchProducts();

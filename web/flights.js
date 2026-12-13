@@ -62,7 +62,7 @@ $("#flightType").addEventListener("change", event => {
   route.back.disabled = oneWay;
   route.back.required = !oneWay;
 });
-setupAirports();
+const airportsReady = setupAirports();
 
 function flightRows(result, offers) {
   if (!offers.length) {
