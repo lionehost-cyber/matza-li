@@ -13,7 +13,7 @@
   <title>מצא לי</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="hotels.css">
-  <link rel="stylesheet" href="refresh.css?v=27">
+  <link rel="stylesheet" href="refresh.css?v=29">
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -54,7 +54,6 @@
             <input id="query" name="query" placeholder="למשל סטרימר או אוזניות" dir="auto" maxlength="2000" required autocomplete="off">
             <div class="search-actions">
               <button class="primary" type="submit"><svg class="ui-icon" aria-hidden="true"><use href="#icon-search"/></svg>חפשו מוצר</button>
-              <button class="assistant-toggle" type="button" data-assistant="search" aria-label="עזרה בחיפוש מוצרים בעזרת AI">AI</button>
             </div>
           </div>
           <div class="photo-actions">
@@ -95,7 +94,6 @@
           <label class="select-wrap">מיון <select id="hotelSort"><option value="relevance">לפי התאמה</option><option value="price-low">מהזול ליקר</option><option value="price-high">מהיקר לזול</option><option value="rating">לפי דירוג</option></select></label>
           <div class="search-actions">
             <button class="primary" type="submit">חפשו מלונות</button>
-            <button class="assistant-toggle" type="button" data-assistant="hotels" aria-label="עזרה בחיפוש מלונות בעזרת AI">AI</button>
           </div>
         </div>
       </form>
@@ -123,7 +121,6 @@
         <div class="hotel-controls">
           <div class="search-actions">
             <button class="primary" id="findFlights" type="submit" disabled>חפשו טיסות</button>
-            <button class="assistant-toggle" type="button" data-assistant="flights" aria-label="עזרה בחיפוש טיסות בעזרת AI">AI</button>
           </div>
           <button class="offer-action" id="flightToIsrael" type="button" disabled>חיפוש טיסה לישראל</button>
         </div>
@@ -162,7 +159,6 @@
         <datalist id="kosherCities"></datalist>
         <div class="search-actions">
           <button class="primary" type="submit">חפשו אוכל כשר</button>
-          <button class="assistant-toggle" type="button" data-assistant="kosher" aria-label="עזרה בחיפוש אוכל כשר בעזרת AI">AI</button>
         </div>
         <div class="quick-searches" aria-label="יעדים לדוגמה">
           <button type="button" data-place="TH|Phuket">פוקט</button>
@@ -199,15 +195,12 @@
       <span class="eyebrow">הרשימה שלי</span>
       <h1>מוצרים שמורים</h1>
       <p>פתחו שוב חיפושים ששמרתם במכשיר הזה.</p>
-      <div class="search-actions">
-        <button class="assistant-toggle" type="button" data-assistant="saved" aria-label="עזרה בחיפוש שמורים בעזרת AI">AI</button>
-      </div>
       <div id="savedGrid" class="saved-grid"></div>
     </section>
   </main>
 
   <footer><span class="brand small"><img class="brand-mark" src="icon-192.png" alt=""> מצא לי</span><span>מחיר וזמינות נבדקים באתרים המקושרים.</span></footer>
-  <script src="app.js?v=26"></script>
+  <script src="app.js?v=29"></script>
   <script src="hotels.js"></script>
   <script src="flights.js?v=26"></script>
   <script src="kosher.js"></script>
@@ -216,6 +209,5 @@
   <script src="visual-categories.js"></script>
   <script src="visual-products.js"></script>
   <script src="photo.js"></script>
-  <script src="ai-search.js?v=28"></script>
 </body>
 </html>

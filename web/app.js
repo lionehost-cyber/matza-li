@@ -1,7 +1,6 @@
 const $ = selector => document.querySelector(selector);
 const $$ = selector => document.querySelectorAll(selector);
 const localAndroid = location.hostname === "appassets.androidplatform.net";
-let productSearchFilters = null;
 
 function setView(view) {
   if (view !== "kosher" && typeof barcodeCamera !== "undefined" && barcodeCamera) {
@@ -90,20 +89,17 @@ function orderProductOffers(sources, rates) {
   })).sort((a,b) => (a.comparablePrice ?? Infinity) - (b.comparablePrice ?? Infinity));
 }
 
-function renderProductOffers(container, sources, rates = {}, filters) {
+function renderProductOffers(container, sources, rates = {}, maxIls) {
   container.replaceChildren();
   const offers = orderProductOffers(sources, rates).filter(offer => {
-    if (!filters) return true;
-    const title = offer.title.toLowerCase().split(/\bwith\b|[\s,](?:כולל|כוללת)\s/u,1)[0];
-    return (!filters.maxIls || offer.comparablePrice !== null && offer.comparablePrice <= filters.maxIls) &&
-      !filters.exclude?.some(word => title.includes(word.toLowerCase()));
+    return !maxIls || offer.comparablePrice !== null && offer.comparablePrice <= maxIls;
   });
   const unavailable = sources.filter(source => source.status === "unavailable");
   if (unavailable.length) {
     addText(container, "p", `לא התקבלו נתונים מ־${unavailable.map(source => source.name).join(", ")}.`);
   }
   if (!offers.length) {
-    addText(container, "p", filters?.maxIls || filters?.exclude?.length
+    addText(container, "p", maxIls
       ? "לא נמצאו הצעות שמתאימות לתקציב ולסינון שביקשתם."
       : "לא נמצאו הצעות מתאימות עם מחיר. אפשר לנסות תמונה ברורה יותר או לציין שם ודגם.");
     return;
@@ -146,7 +142,6 @@ async function loadProductOffers(container, query, signal, visualMatch) {
     link.href = "https://metza-li-bezol-demo.lionehost.chatgpt.site/";
     return;
   }
-  const filters = !visualMatch && productSearchFilters?.query === query ? productSearchFilters : null;
   try {
     const response = await fetch("/api/products", {
       method: "POST", headers: {"Content-Type": "application/json"},
@@ -163,12 +158,12 @@ async function loadProductOffers(container, query, signal, visualMatch) {
       if (visualMatch?.features) {
         container.textContent = "משווים את תמונות המוצרים…";
         const ranked = await rankPhotoOffers(data.sources, visualMatch.features, signal).catch(() => data.sources);
-        if (!signal.aborted) renderProductOffers(container, ranked, data.rates, filters);
+        if (!signal.aborted) renderProductOffers(container, ranked, data.rates, data.maxIls);
       } else {
-        renderProductOffers(container, data.sources, data.rates, filters);
-        if (data.normalizedQuery) {
+        renderProductOffers(container, data.sources, data.rates, data.maxIls);
+        if (data.alternateQueries?.length) {
           const normalized = document.createElement("p");
-          normalized.textContent = `חיפשנו גם לפי המונח ${data.normalizedQuery}`;
+          normalized.textContent = `חיפשנו גם לפי המונח ${data.alternateQueries.join(" · ")}`;
           container.prepend(normalized);
         }
       }
@@ -259,7 +254,6 @@ function renderSaved() {
   }
 }
 
-$("#query").addEventListener("input", () => { productSearchFilters = null; });
 $("#searchForm").addEventListener("submit", event => {
   event.preventDefault();
   searchProducts();
