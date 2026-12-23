@@ -212,6 +212,28 @@ async function flights(request, env) {
 }
 
 const hotelGeneric = new Set(["hotel","hotels","resort","the","by","and","מלון","מלונות","בית","המלון","נופש","של"]);
+const hotelSellers = [
+  {name:"Booking.com", labels:/^booking(?:\.com)?$/i, domains:["booking.com"]},
+  {name:"Agoda", labels:/^agoda(?:\.com)?$/i, domains:["agoda.com"]},
+  {name:"Expedia", labels:/^expedia(?:\.(?:com(?:\.[a-z]{2})?|co\.[a-z]{2}|[a-z]{2}))?$/i,
+    domains:["expedia.com","expedia.co.uk","expedia.co.th","expedia.ca","expedia.de","expedia.fr","expedia.it","expedia.es","expedia.com.au"]},
+  {name:"Hotels.com", labels:/^hotels\.com$/i, domains:["hotels.com"]},
+  {name:"Trip.com", labels:/^trip\.com$/i, domains:["trip.com"]},
+  {name:"Travesso", labels:/^(?:travesso(?:\.co\.il)?|טראווסו)$/i, domains:["travesso.co.il"]}
+];
+
+function hotelSeller(name) {
+  if (typeof name !== "string") return null;
+  const label = name.trim().replace(/^www\./i,"");
+  return hotelSellers.find(seller => seller.labels.test(label)) ?? null;
+}
+
+function hotelSellerLink(value, seller) {
+  const link = safeURL(value);
+  if (!link || !seller) return null;
+  const host = new URL(link).hostname;
+  return seller.domains.some(domain => host === domain || host.endsWith("." + domain)) ? link : null;
+}
 
 function hotelNameTokens(value) {
   return (value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
@@ -235,15 +257,13 @@ function requestedHotelDates(property, from, to) {
     (!property.check_out_date || property.check_out_date === to);
 }
 
-function hotelSummary(property, input) {
+function hotelSummary(property, input, localOffers) {
   if (typeof property?.name !== "string" || !property.name.trim() ||
       typeof property.property_token !== "string" || property.type === "vacation_rental") return null;
-  const datesMatch = requestedHotelDates(property, input.from, input.to);
   return {
-    title:property.name.slice(0, 250), token:property.property_token, id:property.property_token, currency:"ILS",
+    title:property.name.slice(0, 250), token:property.property_token, id:property.property_token,
     match:input.mode === "name" && hotelNameMatch(property.name, input.destination),
-    total:datesMatch ? hotelMoney(property.total_price) : null,
-    nightly:datesMatch ? hotelMoney(property.price_per_night) : null,
+    rates:localOffers,
     image:safeURL(property.images?.[0]?.thumbnail || property.images?.[0]?.original),
     rating:Number.isFinite(property.rating) ? property.rating : null,
     hotelClass:Number.isFinite(property.extracted_hotel_class) ? property.extracted_hotel_class : null,
@@ -257,6 +277,12 @@ function hotelOfferPrice(offer, rates, nights) {
   return Number.isFinite(rate) && Number.isFinite(amount) ? amount * rate : Infinity;
 }
 
+function hotelHeadline(offers, rates, input) {
+  const valid = selectHotelOffers(offers,rates,input);
+  const best = valid[0];
+  return {total:best?.total ?? null,nightly:best?.nightly ?? null,currency:best?.currency ?? "ILS",priceSeller:best?.seller ?? null};
+}
+
 function quotedHotelOffer(quote, input, details) {
   if (!requestedHotelDates(quote, input.from, input.to) ||
       (Number.isFinite(quote.num_guests) && quote.num_guests < input.adults)) return null;
@@ -268,20 +294,21 @@ function quotedHotelOffer(quote, input, details) {
   const total = money(quote.total_price);
   const nightly = money(quote.price_per_night);
   if (!total && !nightly) return null;
-  return {...details,total,nightly,url:safeURL(quote.link) || safeURL(quote.tracking_link),
+  const seller = hotelSeller(details.seller);
+  return {...details,total,nightly,url:hotelSellerLink(quote.link,seller),
     official:quote.is_official === true, refundable:quote.has_free_cancellation === true,
     breakfast:quote.has_breakfast === true || quote.meal_plan === "breakfast_included",
     remarks:list(quote.remarks).filter(note => typeof note === "string").slice(0,3).map(note => note.slice(0,120)),
-    taxIncluded:true};
+    taxIncluded:details.via === "Google Hotels" || quote.is_tax_inclusive === true};
 }
 
 function googleHotelOffers(property, input) {
   if (!property || !requestedHotelDates(property, input.from, input.to)) return [];
   const offers = [];
   for (const offer of [...list(property.all_offers), ...list(property.featured_offers)]) {
-    if (typeof offer?.source !== "string" || !offer.source.trim()) continue;
-    const seller = offer.source.trim().slice(0, 120);
-    const details = {seller, currency:"ILS", via:"Google Hotels"};
+    const seller = hotelSeller(offer?.source);
+    if (!seller) continue;
+    const details = {seller:seller.name, currency:"ILS", via:"Google Hotels"};
     offers.push(quotedHotelOffer(offer,input,details));
     for (const room of list(offer.rooms).filter(Boolean)) {
       const roomDetails = {...details, room:typeof room.name === "string" ? room.name.slice(0,180) : ""};
@@ -311,9 +338,10 @@ function skyscannerHotelOffers(data, hotel, input) {
   });
   if (matches.length !== 1 || !requestedHotelDates(matches[0], input.from, input.to)) return [];
   return list(matches[0].offers).flatMap(quote => {
-    if (typeof quote?.source !== "string" || !quote.source.trim()) return [];
+    const seller = hotelSeller(quote?.source);
+    if (!seller) return [];
     const offer = quotedHotelOffer(quote,input,{
-      seller:quote.source.trim().slice(0,120), currency:"USD", via:"Skyscanner",
+      seller:seller.name, currency:"USD", via:"Skyscanner",
       room:typeof quote.room_name === "string" ? quote.room_name.slice(0,180) : ""
     });
     return offer ? [offer] : [];
@@ -322,7 +350,7 @@ function skyscannerHotelOffers(data, hotel, input) {
 
 function selectHotelOffers(offers, rates, input) {
   const nights = (Date.parse(input.to) - Date.parse(input.from)) / 86400000;
-  const sorted = offers.sort((a,b) => Number(!a.total) - Number(!b.total) ||
+  const sorted = [...offers].sort((a,b) => Number(!a.total) - Number(!b.total) ||
     (a.currency === b.currency ? (a.total ?? a.nightly).amount - (b.total ?? b.nightly).amount
       : hotelOfferPrice(a,rates,nights) - hotelOfferPrice(b,rates,nights)) ||
     Number(Boolean(b.room)) - Number(Boolean(a.room)));
@@ -399,7 +427,7 @@ async function bookingHotelFallback(input, q, env, page = 1) {
   const attempts = await Promise.allSettled(providers.map(source => searchApi({
     engine:source.engine, q:source.q, check_in_date:input.from, check_out_date:input.to,
     adults:input.adults, page, ...source.parameters
-  }, env.SEARCHAPI_KEY)));
+  }, env.SEARCHAPI_KEY, 8500)));
   if (attempts.every(attempt => attempt.status === "rejected")) throw new Error("Hotel sources unavailable");
   const cards = new Map();
   attempts.forEach((attempt, index) => {
@@ -417,10 +445,12 @@ async function bookingHotelFallback(input, q, env, page = 1) {
       const identity = located
         ? `${hotelNameTokens(title).join(" ")}|${coords.latitude.toFixed(3)}|${coords.longitude.toFixed(3)}`
         : `${source.name}|${item.property_id ?? title}`;
-      const currency = item.currency || attempt.value.search_information?.currency || (booking ? "ILS" : null);
+      const reportedCurrency = item.currency || attempt.value.search_information?.currency;
+      const currency = /^[A-Z]{3}$/.test(reportedCurrency ?? "") ? reportedCurrency : booking ? "ILS" : null;
+      if (!currency) continue;
       const photo = safeURL(booking ? item.thumbnail : item.images?.[0]?.thumbnail);
       const offer = {
-        seller:source.name, total:price, nightly, url:safeURL(item.link), official:false,
+        seller:source.name, total:price, nightly, currency, url:hotelSellerLink(item.link,hotelSeller(source.name)), official:false,
         refundable:item.is_free_cancellation === true || item.has_free_cancellation === true,
         taxNote:booking && typeof item.taxes_and_charges === "string" ? item.taxes_and_charges : null
       };
@@ -435,7 +465,7 @@ async function bookingHotelFallback(input, q, env, page = 1) {
         match:input.mode === "name" && providerHotelMatch(title, input.destination),
         rating:Number.isFinite(item.rating) ? item.rating / 2 : null,
         hotelClass:Number.isFinite(item.extracted_hotel_class) ? item.extracted_hotel_class : null,
-        location:item.city || item.location || "", currency
+        location:item.city || item.location || "", currency, point:located ? coords : null
       });
     }
   });
@@ -475,8 +505,24 @@ async function ilsExchangeRates(items) {
   }
 }
 
-async function sendHotels(hotels, next) {
-  return json({hotels, next, rates:await ilsExchangeRates(hotels)});
+function combineHotelCards(properties, providerCards, input) {
+  const used = new Set();
+  const cards = properties.map(property => {
+    const point = property.gps_coordinates;
+    const matches = providerCards.filter(card => card.point &&
+      hotelPropertyKey(card.title) === hotelPropertyKey(property.name) &&
+      Math.hypot(card.point.latitude - point?.latitude,card.point.longitude - point?.longitude) < .005);
+    matches.forEach(card => used.add(card.id));
+    return hotelSummary(property,input,[...googleHotelOffers(property,input),...matches.flatMap(card => card.rates)]);
+  });
+  return [...cards,...providerCards.filter(card => !used.has(card.id))]
+    .sort((a,b) => Number(b.match) - Number(a.match));
+}
+
+async function sendHotels(hotels, next, input) {
+  const rates = await ilsExchangeRates(hotels.flatMap(hotel => hotel.rates));
+  const priced = hotels.map(({point, ...hotel}) => ({...hotel,...hotelHeadline(hotel.rates,rates,input)}));
+  return json({hotels:priced,next,rates});
 }
 
 async function hotels(request, env, details = false) {
@@ -515,33 +561,25 @@ async function hotels(request, env, details = false) {
     }
     const namedQuery = city && !destination.toLowerCase().includes(city.toLowerCase()) ? `${destination}, ${city}` : destination;
     const q = input.mode === "area" ? `מלונות ב${destination}` : namedQuery;
+    const searchInput = {...input,destination,city};
     if (page) {
-      const fallback = await bookingHotelFallback({...input,destination,city}, namedQuery, env, page);
-      return sendHotels(fallback.hotels, fallback.next);
+      const fallback = await bookingHotelFallback(searchInput, namedQuery, env, page);
+      return sendHotels(fallback.hotels, fallback.next,searchInput);
     }
-    const data = await searchApi({engine:"google_hotels", q, property_type:"hotel", ...common,
-      ...(token ? {next_page_token:token} : {})}, env.SEARCHAPI_KEY, 9000).catch(() => null);
-    if (!data) {
-      if (token) return json({error:"unavailable"}, 502);
-      const fallback = await bookingHotelFallback({...input,destination,city}, namedQuery, env);
-      return sendHotels(fallback.hotels, fallback.next);
-    }
-    const properties = [...list(data.properties), ...(data.property ? [data.property] : [])]
-      .map(item => hotelSummary(item, {...input,destination})).filter(Boolean);
-    const unique = [...new Map(properties.map(item => [item.token,item])).values()];
-    const nextToken = data.pagination?.next_page_token;
-    const next = typeof nextToken === "string" && nextToken !== token ? {token:nextToken} : null;
-    if (!token && (!unique.length || input.mode === "name" && city && !unique.some(item => item.match))) {
-      const fallback = await bookingHotelFallback({...input,destination,city}, namedQuery, env)
-        .catch(() => ({hotels:[], next:null}));
-      if (fallback.hotels.length) {
-        const names = new Set(unique.map(item => hotelNameTokens(item.title).join(" ")));
-        const extras = fallback.hotels.filter(item => !names.has(hotelNameTokens(item.title).join(" ")));
-        return sendHotels([...unique,...extras].sort((a,b) => Number(b.match)-Number(a.match)), next || fallback.next);
-      }
-    }
-    unique.sort((a,b) => Number(b.match) - Number(a.match));
-    return sendHotels(unique, next);
+    const [data, providers] = await Promise.all([
+      searchApi({engine:"google_hotels", q, property_type:"hotel", ...common,
+        ...(token ? {next_page_token:token} : {})}, env.SEARCHAPI_KEY, 9000).catch(() => null),
+      token ? null : bookingHotelFallback(searchInput,namedQuery,env).catch(() => null)
+    ]);
+    if (!data && !providers) return json({error:"unavailable"}, 502);
+    const properties = [...list(data?.properties),data?.property].filter(item =>
+      typeof item?.name === "string" && item.name.trim() &&
+      typeof item.property_token === "string" && item.type !== "vacation_rental");
+    const unique = [...new Map(properties.map(item => [item.property_token,item])).values()];
+    const nextToken = data?.pagination?.next_page_token;
+    const next = typeof nextToken === "string" && nextToken !== token ? {token:nextToken} : providers?.next ?? null;
+    const cards = combineHotelCards(unique,providers?.hotels ?? [],searchInput);
+    return sendHotels(cards,next,searchInput);
   } catch {
     return json({error:"unavailable"}, 502);
   }
