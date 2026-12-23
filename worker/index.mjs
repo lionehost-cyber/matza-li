@@ -286,7 +286,9 @@ function hotelHeadline(offers, rates, input) {
 function quotedHotelOffer(quote, input, details) {
   if (!requestedHotelDates(quote, input.from, input.to) ||
       (Number.isFinite(quote.num_guests) && quote.num_guests < input.adults)) return null;
-  const money = details.currency === "ILS" ? hotelMoney : value => {
+  const money = value => {
+    const formatted = hotelMoney(value);
+    if (formatted && details.currency === "ILS") return formatted;
     const amount = value?.extracted_price;
     return Number.isFinite(amount) && amount > 0
       ? {amount,text:new Intl.NumberFormat("en", {style:"currency",currency:details.currency}).format(amount)} : null;
@@ -296,10 +298,10 @@ function quotedHotelOffer(quote, input, details) {
   if (!total && !nightly) return null;
   const seller = hotelSeller(details.seller);
   return {...details,total,nightly,url:hotelSellerLink(quote.link,seller),
-    official:quote.is_official === true, refundable:quote.has_free_cancellation === true,
-    breakfast:quote.has_breakfast === true || quote.meal_plan === "breakfast_included",
+    official:quote.is_official === true, refundable:quote.has_free_cancellation === true || quote.is_free_cancellation === true,
+    breakfast:quote.has_breakfast === true || quote.has_free_breakfast === true || quote.meal_plan === "breakfast_included",
     remarks:list(quote.remarks).filter(note => typeof note === "string").slice(0,3).map(note => note.slice(0,120)),
-    taxIncluded:details.via === "Google Hotels" || quote.is_tax_inclusive === true};
+    taxIncluded:["Google Hotels","Kayak"].includes(details.via) || quote.is_tax_inclusive === true};
 }
 
 function googleHotelOffers(property, input) {
@@ -325,27 +327,52 @@ function hotelPropertyKey(name) {
   return hotelNameTokens(name.replace(/\bsha(?:\s+extra)?\s+plus\+?(?:\s+certified)?\b/gi,"")).join(" ");
 }
 
-function skyscannerHotelOffers(data, hotel, input) {
-  if (typeof hotel?.name !== "string" || data?.search_information?.currency !== "USD") return [];
+function matchedHotel(data, hotel, input) {
+  if (typeof hotel?.name !== "string" || !requestedHotelDates(data?.search_information ?? {},input.from,input.to)) return null;
   const expected = hotelPropertyKey(hotel.name);
-  if (!expected) return [];
+  if (!expected) return null;
   const point = hotel.gps_coordinates;
-  const matches = list(data.properties).filter(candidate => {
+  const matches = list(data?.properties).filter(candidate => {
     const location = candidate?.gps_coordinates;
     return typeof candidate?.title === "string" && hotelPropertyKey(candidate.title) === expected &&
       Number.isFinite(point?.latitude) && Number.isFinite(point?.longitude) &&
       Math.hypot(location?.latitude - point.latitude, location?.longitude - point.longitude) < .01;
   });
-  if (matches.length !== 1 || !requestedHotelDates(matches[0], input.from, input.to)) return [];
-  return list(matches[0].offers).flatMap(quote => {
+  return matches.length === 1 && requestedHotelDates(matches[0], input.from, input.to) ? matches[0] : null;
+}
+
+function metasearchHotelOffers(data, hotel, input, via) {
+  const currency = data?.search_information?.currency;
+  if (currency !== "USD") return [];
+  const property = matchedHotel(data,hotel,input);
+  return list(property?.offers).flatMap(quote => {
     const seller = hotelSeller(quote?.source);
-    if (!seller) return [];
+    if (!seller || quote.is_private_deal || quote.is_member_rate) return [];
     const offer = quotedHotelOffer(quote,input,{
-      seller:seller.name, currency:"USD", via:"Skyscanner",
+      seller:seller.name, currency, via,
       room:typeof quote.room_name === "string" ? quote.room_name.slice(0,180) : ""
     });
+    if (offer && !offer.url && via === "Kayak") {
+      const tracking = safeURL(quote.tracking_link);
+      if (tracking) {
+        const url = new URL(tracking);
+        if (url.hostname === "www.kayak.com" && url.pathname === "/book/hotel") offer.url = tracking;
+      }
+    }
     return offer ? [offer] : [];
   });
+}
+
+function bookingHotelQuote(item) {
+  const total = hotelMoney({price:item.price,extracted_price:item.extracted_price});
+  const nightly = hotelMoney({price:item.nightly_price,extracted_price:item.extracted_nightly_price});
+  const currency = item.currency || "ILS";
+  if ((!total && !nightly) || !/^[A-Z]{3}$/.test(currency)) return null;
+  return {seller:"Booking.com", total, nightly, currency,
+    url:hotelSellerLink(item.link,hotelSeller("Booking.com")),
+    room:typeof item.room_type === "string" ? item.room_type.slice(0,180) : "",
+    refundable:item.is_free_cancellation === true || item.has_free_cancellation === true,
+    taxNote:typeof item.taxes_and_charges === "string" ? item.taxes_and_charges : null};
 }
 
 function selectHotelOffers(offers, rates, input) {
@@ -435,7 +462,7 @@ async function bookingHotelFallback(input, q, env, page = 1) {
     const source = providers[index];
     const booking = source.engine === "booking";
     for (const item of list(attempt.value.properties)) {
-      if (typeof item?.title !== "string" || !item.title.trim()) continue;
+      if (typeof item?.title !== "string" || !item.title.trim() || !requestedHotelDates(item,input.from,input.to)) continue;
       const title = item.title.trim();
       const price = booking ? hotelMoney({price:item.price,extracted_price:item.extracted_price}) : hotelMoney(item.total_price);
       const nightly = booking ? hotelMoney({price:item.nightly_price,extracted_price:item.extracted_nightly_price}) : hotelMoney(item.price_per_night);
@@ -449,11 +476,12 @@ async function bookingHotelFallback(input, q, env, page = 1) {
       const currency = /^[A-Z]{3}$/.test(reportedCurrency ?? "") ? reportedCurrency : booking ? "ILS" : null;
       if (!currency) continue;
       const photo = safeURL(booking ? item.thumbnail : item.images?.[0]?.thumbnail);
-      const offer = {
+      const offer = booking ? bookingHotelQuote({...item,currency}) : {
         seller:source.name, total:price, nightly, currency, url:hotelSellerLink(item.link,hotelSeller(source.name)), official:false,
         refundable:item.is_free_cancellation === true || item.has_free_cancellation === true,
         taxNote:booking && typeof item.taxes_and_charges === "string" ? item.taxes_and_charges : null
       };
+      if (!offer) continue;
       const existing = cards.get(identity);
       if (existing) {
         if (!existing.rates.some(rate => rate.seller === offer.seller)) existing.rates.push(offer);
@@ -537,17 +565,27 @@ async function hotels(request, env, details = false) {
     if (details) {
       if (typeof input.token !== "string" || !/^[A-Za-z0-9_+=/-]{5,300}$/.test(input.token)) return json({error:"query"}, 400);
       const title = typeof input.title === "string" ? input.title.slice(0,200).replace(/[/\\%\p{Cc}]/gu," ").trim() : "";
-      const [google, sky] = await Promise.all([
-        searchApi({engine:"google_hotels_property", property_token:input.token, ...common}, env.SEARCHAPI_KEY),
-        /[\p{L}\p{N}]/u.test(title) ? searchApi({engine:"skyscanner_hotels", q:title,
-          check_in_date:input.from,check_out_date:input.to,adults:input.adults,rooms:1},
-          env.SEARCHAPI_KEY,9000).catch(() => null) : null
+      const stay = {check_in_date:input.from,check_out_date:input.to,adults:input.adults,rooms:1};
+      const hasTitle = /[\p{L}\p{N}]/u.test(title);
+      const [google, sky, kayak] = await Promise.all([
+        searchApi({engine:"google_hotels_property", property_token:input.token, ...common}, env.SEARCHAPI_KEY,9000),
+        hasTitle ? searchApi({engine:"skyscanner_hotels",q:title,...stay},env.SEARCHAPI_KEY,9000).catch(() => null) : null,
+        hasTitle ? searchApi({engine:"kayak_hotels",q:title.slice(0,100),...stay},env.SEARCHAPI_KEY,9000).catch(() => null) : null
       ]);
       const property = google.property;
-      const offers = [...googleHotelOffers(property,input),...skyscannerHotelOffers(sky,property,input)];
-      const [rates, agodaURL] = await Promise.all([
-        ilsExchangeRates(offers), agodaPropertyLink(offers,property,title,input,env.SEARCHAPI_KEY)
+      const offers = [...googleHotelOffers(property,input),...metasearchHotelOffers(sky,property,input,"Skyscanner"),
+        ...metasearchHotelOffers(kayak,property,input,"Kayak")];
+      const propertyName = typeof property?.name === "string" ? property.name.trim() : "";
+      const [booking, agodaURL] = await Promise.all([
+        propertyName && !offers.some(offer => offer.seller === "Booking.com" && offer.total)
+          ? searchApi({engine:"booking",q:propertyName.slice(0,180),currency:"ILS",...stay},env.SEARCHAPI_KEY,6000).catch(() => null)
+          : null,
+        agodaPropertyLink(offers,property,title,input,env.SEARCHAPI_KEY)
       ]);
+      const bookingMatch = matchedHotel(booking,property,input);
+      const bookingQuote = bookingMatch && bookingHotelQuote(bookingMatch);
+      if (bookingQuote) offers.push(bookingQuote);
+      const rates = await ilsExchangeRates(offers);
       return json({offers:selectHotelOffers(offers,rates,input), rates, agodaURL});
     }
     const destination = typeof input.destination === "string" ? input.destination.trim() : "";
