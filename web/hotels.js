@@ -1,4 +1,5 @@
 const dayMs = 86400000;
+const travessoHome = "https://travesso.co.il/#main";
 const today = new Date();
 const localToday = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -26,7 +27,7 @@ function hotelProviders(destination, start, end, guests) {
     ["Expedia", "https://www.expedia.com/Hotel-Search", expedia],
     ["Hotels.com", "https://www.hotels.com/Hotel-Search", expedia],
     ["Agoda", "https://www.agoda.com/", {textToSearch:destination, checkIn:start, checkOut:end, los:nights, adults:guests, rooms:1}],
-    ["Google Hotels", "https://www.google.com/travel/search", {q:`hotels in ${destination} from ${start} to ${end} for ${guests} adults`}]
+    ["Travesso", travessoHome]
   ];
 }
 
@@ -73,6 +74,11 @@ $("#hotelForm").addEventListener("submit", async event => {
   }
   if (localAndroid) return;
   panel.remove();
+  const travesso = addText(result, "a", "חפשו ישירות ב־Travesso");
+  travesso.className = "agoda-direct";
+  travesso.href = travessoHome;
+  travesso.target = "_blank";
+  travesso.rel = "noopener noreferrer";
   const entries = addText(result, "div", "מחפשים מלונות ומחירים…");
   try {
     const {ok,data} = await hotelData("/api/hotels", {destination, city, mode, from, to, adults}, signal);
@@ -110,7 +116,7 @@ function hotelRateRows(container, offers, hotel, params, comparison = {}) {
     note.className = "hotel-rate-note";
   }
   if (!offers.length) {
-    addText(container, "p", "כרגע לא נמצאו מחירים נפרדים מספקים לתאריכים האלה.");
+    addText(container, "p", "כרגע לא נמצאו הצעות מספקי ההזמנות שנכללים בהשוואה לתאריכים האלה.");
     return;
   }
   for (const offer of offers) {
@@ -145,7 +151,7 @@ function hotelRateRows(container, offers, hotel, params, comparison = {}) {
   }
 }
 
-function hotelCard(hotel, params, signal) {
+function hotelCard(hotel, params, signal, exchange) {
   const row = document.createElement("li");
   addListingImage(row, hotel.image);
   const info = addText(row, "div", "");
@@ -158,14 +164,16 @@ function hotelCard(hotel, params, signal) {
   if (hotel.total) addText(cost, "strong", `החל מ־${hotel.total.text}`);
   if (hotel.total) addText(cost, "small", "לכל השהייה");
   if (hotel.nightly) addText(cost, hotel.total ? "small" : "strong", `${hotel.nightly.text} ללילה`);
+  if (hotel.priceSeller) addText(cost, "small", hotel.priceSeller).dir = "auto";
   if (!hotel.total && !hotel.nightly) addText(cost, "small", "בדקו הצעות לתאריכים");
   const details = addText(row, "details", "");
   details.className = "hotel-price-details";
   addText(details, "summary", "השוואת מחירים בין אתרים");
   const offers = addText(details, "div", "");
   offers.setAttribute("aria-live", "polite");
-  let loaded = Array.isArray(hotel.rates);
-  if (loaded) hotelRateRows(offers, hotel.rates, hotel, params);
+  const initialOffers = hotel.rates ?? [];
+  let loaded = !hotel.token;
+  if (loaded) hotelRateRows(offers,initialOffers,hotel,params,{rates:exchange});
   let pending = false;
   details.addEventListener("toggle", async () => {
     if (!details.open || loaded || pending || signal.aborted) return;
@@ -175,24 +183,32 @@ function hotelCard(hotel, params, signal) {
       const {ok,data} = await hotelData("/api/hotel-offers", {...params,token:hotel.token,title:hotel.title}, signal);
       if (signal.aborted) return;
       if (!ok) throw new Error("Hotel offers unavailable");
-      hotelRateRows(offers, data.offers, hotel, params, data);
+      const comparison = [...data.offers,...initialOffers.filter(initial =>
+        !data.offers.some(offer => offer.seller === initial.seller && (!initial.total || offer.total) &&
+          (!initial.refundable || offer.refundable)))];
+      const rates = {...exchange,...data.rates};
+      hotelRateRows(offers,comparison,hotel,params,{...data,rates});
       const best = data.offers.find(offer => offer.total &&
         (offer.currency === "ILS" || Number.isFinite(data.rates?.[offer.currency])));
       if (best) {
         const bestTotal = best.total.amount * (best.currency === "ILS" ? 1 : data.rates[best.currency]);
-        const previous = hotel.currency === "ILS" ? hotel.total?.amount : null;
-        if (previous == null || bestTotal < previous) {
+        const previous = hotel.total && hotel.total.amount * (hotel.currency === "ILS" ? 1 : rates[hotel.currency]);
+        if (!Number.isFinite(previous) || bestTotal < previous) {
           const amount = best.currency === "ILS" ? best.total.text : `כ־₪${Math.round(bestTotal).toLocaleString("he-IL")}`;
           cost.replaceChildren();
           addText(cost, "strong", `החל מ־${amount}`);
           addText(cost, "small", "לכל השהייה");
+          addText(cost, "small", best.seller).dir = "auto";
           hotel.total = {amount:bestTotal,text:amount};
           hotel.currency = "ILS";
         }
       }
       loaded = true;
     } catch {
-      if (!signal.aborted) offers.textContent = "לא התקבלו מחירים כרגע. אפשר לסגור ולפתוח את ההשוואה כדי לנסות שוב.";
+      if (!signal.aborted) {
+        hotelRateRows(offers,initialOffers,hotel,params,{rates:exchange});
+        addText(offers,"p","לא התקבלו הצעות נוספות. אפשר לסגור ולפתוח את ההשוואה כדי לנסות שוב.");
+      }
     } finally {
       pending = false;
     }
@@ -246,7 +262,7 @@ function addHotelPage(view, data) {
     const identity = hotel.id || hotel.token || `${hotel.title}|${hotel.location}`;
     if (view.seen.has(identity)) continue;
     view.seen.add(identity);
-    view.cards.push(hotelCard(hotel, view.params, view.signal));
+    view.cards.push(hotelCard(hotel, view.params, view.signal, view.rates));
     additions++;
   }
   view.next = data.next || null;
