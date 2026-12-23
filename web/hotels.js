@@ -101,6 +101,12 @@ function hotelRateRows(container, offers, hotel, params, comparison = {}) {
   if (offers.some(offer => offer.via)) {
     addText(container, "p", `הצעות ל־${nights} לילות ול־${params.adults} אורחים בחדר אחד. המחיר והתנאים הסופיים מופיעים באתר ההזמנה.`);
   }
+  const missing = ["Agoda","Booking.com","Travesso"].filter(seller =>
+    !offers.some(offer => offer.seller === seller));
+  if (missing.length) {
+    const note = addText(container,"p",`אין כרגע מחיר להשוואה מ־${missing.join(" · ")} לתאריכים האלה.`);
+    note.className = "hotel-rate-note";
+  }
   const agodaFallback = hotelProviders(hotel.title, params.from, params.to, params.adults)
     .find(([label]) => label === "Agoda");
   const direct = new URL(agodaURL || agodaFallback[1]);
@@ -141,7 +147,7 @@ function hotelRateRows(container, offers, hotel, params, comparison = {}) {
     if (offer.currency !== "ILS" && Number.isFinite(exchange) && Number.isFinite(amount)) {
       addText(price, "small", `כ־₪${Math.round(amount * exchange).toLocaleString("he-IL")} ${offer.total ? "לכל השהייה" : "ללילה"}`);
     }
-    if (offer.taxNote) addText(price, "small", offer.taxNote).dir = "auto";
+    if (offer.taxNote) addText(price, "small", `מסים ועמלות לפי הספק: ${offer.taxNote}`).dir = "auto";
     if (offer.url) {
       const link = addText(price, "a", "פרטי ההצעה");
       link.href = offer.url;
